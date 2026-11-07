@@ -1,0 +1,77 @@
+// Host-runnable validation for vani-crc. Run with:
+//   vanic run test/host_core_test.vani
+//
+// Known-answer tests against Python's zlib.crc32 (the standard
+// reference implementation), confirmed via:
+//   python3 -c "import zlib; print(hex(zlib.crc32(b'...') & 0xFFFFFFFF))"
+
+use "../src/lib.vani";
+
+fn crc_fill_from_str(buf: mut ref [u8; 512], s: Str) -> i64 {
+  let n: i64 = str_len_bytes(s);
+  let i: i64 = 0;
+  while i < n {
+    buf[i] = str_byte_at(s, i) as u8;
+    i = i + 1;
+  }
+  return n;
+}
+
+fn main() -> i64 {
+  let fail_count: i64 = 0;
+  let buf: [u8; 512] = [0 as u8; 512];
+
+  print "=== CRC32 known-answer tests (vs. zlib.crc32) ===";
+
+  // Empty input -> 0x00000000 (the algorithm's own init/final XOR
+  // exactly cancel out when nothing is ever XORed into the register).
+  let crc_empty: u32 = crc32(ref buf, 0);
+  print "crc32(\"\") =", crc_empty, " (expect 0)";
+  if crc_empty != (0 as u32) {
+    print "FAIL: crc32(empty) mismatch";
+    fail_count = fail_count + 1;
+  }
+
+  let len1: i64 = crc_fill_from_str(mut ref buf, "123456789");
+  let crc1: u32 = crc32(ref buf, len1);
+  print "crc32(\"123456789\") =", crc1, " (expect 3421780262, 0xCBF43926)";
+  if crc1 != (3421780262 as u32) {
+    print "FAIL: crc32(\"123456789\") mismatch";
+    fail_count = fail_count + 1;
+  }
+
+  let len2: i64 = crc_fill_from_str(mut ref buf, "The quick brown fox jumps over the lazy dog");
+  let crc2: u32 = crc32(ref buf, len2);
+  print "crc32(\"The quick brown fox...\") =", crc2, " (expect 1095738169, 0x414FA339)";
+  if crc2 != (1095738169 as u32) {
+    print "FAIL: crc32(quick brown fox) mismatch";
+    fail_count = fail_count + 1;
+  }
+
+  let len3: i64 = crc_fill_from_str(mut ref buf, "a");
+  let crc3: u32 = crc32(ref buf, len3);
+  print "crc32(\"a\") =", crc3, " (expect 3904355907, 0xE8B7BE43)";
+  if crc3 != (3904355907 as u32) {
+    print "FAIL: crc32(\"a\") mismatch";
+    fail_count = fail_count + 1;
+  }
+
+  // Same bytes, only `len` differs (a shorter prefix) -- must give a
+  // DIFFERENT result than the full string, confirming `len` genuinely
+  // bounds which bytes participate rather than being ignored.
+  let len4: i64 = crc_fill_from_str(mut ref buf, "123456789");
+  let crc4_full: u32 = crc32(ref buf, len4);
+  let crc4_prefix: u32 = crc32(ref buf, 4);
+  print "crc32(\"1234\") =", crc4_prefix, " (expect different from full-string crc32)";
+  if crc4_prefix == crc4_full {
+    print "FAIL: len parameter had no effect";
+    fail_count = fail_count + 1;
+  }
+
+  if fail_count == 0 {
+    print "ALL PASS";
+  } else {
+    print "FAILURES:", fail_count;
+  }
+  return fail_count;
+}

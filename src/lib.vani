@@ -1,0 +1,43 @@
+// vani-crc v0.1.0 -- standard IEEE 802.3/zlib CRC32 (reflected, poly
+// 0xEDB88320), pure vani, hardware-agnostic and heap-free (fixed-size
+// array parameter, no allocator, no extern "C" dependency).
+//
+// Extracted from Dhruva OS's own from-scratch `kernelslot_crc32`
+// (kernel/kernel_main.vani) byte-for-byte: same bit-by-bit (no lookup
+// table) algorithm, same polynomial, same init/final XOR -- this is a
+// completely standard, well-known algorithm with zero project-specific
+// logic, matching Python's `zlib.crc32` and any other conformant CRC32
+// implementation. A lookup-table variant would be faster but isn't
+// needed here: this ecosystem's callers (e.g. DharaFS's own fixed
+// 512-byte records) checksum at most one block per call, not a
+// streaming multi-megabyte workload.
+//
+// Fixed `[u8; 512]` buffer, matching vani-galois's own convention
+// (this ecosystem's "no generics, fixed arrays" rule) -- `byte_len` selects
+// how many of those bytes actually participate (must be <= 512), the
+// same "shortened" convention `bch_encode`'s own `data_bits` parameter
+// already uses for a message shorter than the buffer itself.
+
+fn crc32_max_bytes() -> i64 { return 512; }
+
+// Standard CRC32 initial register value (all-ones) and final XOR
+// (also all-ones) -- both fixed by the algorithm's own definition, not
+// configurable.
+fn crc32(buf: ref [u8; 512], byte_len: i64) -> u32 {
+  let crc: u32 = 4294967295 as u32;
+  let i: i64 = 0;
+  while i < byte_len {
+    crc = crc ^ (buf[i] as u32);
+    let j: i64 = 0;
+    while j < 8 {
+      if (crc & (1 as u32)) != (0 as u32) {
+        crc = (crc >> (1 as u32)) ^ (3988292384 as u32);
+      } else {
+        crc = crc >> (1 as u32);
+      }
+      j = j + 1;
+    }
+    i = i + 1;
+  }
+  return crc ^ (4294967295 as u32);
+}

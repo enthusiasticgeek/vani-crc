@@ -18,11 +18,14 @@
 // same "shortened" convention `bch_encode`'s own `data_bits` parameter
 // already uses for a message shorter than the buffer itself.
 
+#[bounded_stack(bytes = 40)]
+#[wcet(cycles = 6)]
 fn crc32_max_bytes() -> i64 { return 512; }
 
 // Standard CRC32 initial register value (all-ones) and final XOR
 // (also all-ones) -- both fixed by the algorithm's own definition, not
 // configurable.
+#[bounded_stack(bytes = 96)]
 fn crc32(buf: ref [u8; 512], byte_len: i64) -> u32 {
   let crc: u32 = 4294967295 as u32;
   let i: i64 = 0;
